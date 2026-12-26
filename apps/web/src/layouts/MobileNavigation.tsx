@@ -85,10 +85,10 @@ export function MobileNavigation() {
 
               <div className="mt-6 px-3 py-3 rounded-[var(--dt-radius-md)] bg-[var(--dt-surface)] border border-[var(--dt-border)]">
                 <p className="text-[12px] font-medium text-[var(--dt-text-primary)]">
-                  Phase 2 Active
+                  Phase 3 Active
                 </p>
                 <p className="mt-1 text-[12px] leading-snug text-[var(--dt-text-muted)]">
-                  PDF upload and background verification are live. Search &amp; citations arrive in Phase 3.
+                  Extraction, chunking, embeddings &amp; semantic search are live. AI chat arrives in Phase 4.
                 </p>
               </div>
             </div>

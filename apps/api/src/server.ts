@@ -1,4 +1,5 @@
 import type http from 'node:http';
+import { GeminiEmbeddingProvider } from '@docutrace/shared/intelligence';
 import { LocalDiskStorageProvider } from '@docutrace/shared/storage';
 import { createApp } from './app.js';
 import { getEnv } from './config/env.js';
@@ -13,15 +14,35 @@ async function bootstrap(): Promise<void> {
   });
 
   logger.info(
-    { nodeEnv: env.NODE_ENV, port: env.PORT, storageDir: env.STORAGE_DIR },
+    {
+      nodeEnv: env.NODE_ENV,
+      port: env.PORT,
+      storageDir: env.STORAGE_DIR,
+      vectorSearchMode: env.VECTOR_SEARCH_MODE,
+      embeddingModel: env.GEMINI_EMBEDDING_MODEL,
+      embeddingDimensions: env.GEMINI_EMBEDDING_DIMENSIONS,
+    },
     'Starting DocuTrace API',
   );
+
+  let embeddingProvider: GeminiEmbeddingProvider | null = null;
+  if (env.GEMINI_API_KEY) {
+    embeddingProvider = new GeminiEmbeddingProvider({
+      apiKey: env.GEMINI_API_KEY,
+      model: env.GEMINI_EMBEDDING_MODEL,
+      dimensions: env.GEMINI_EMBEDDING_DIMENSIONS,
+    });
+  } else {
+    logger.warn(
+      'GEMINI_API_KEY is not set. Semantic search endpoints will return 503 until GEMINI_API_KEY is configured.',
+    );
+  }
 
   const storage = new LocalDiskStorageProvider({ baseDir: env.STORAGE_DIR });
   const db = await connectDatabase(env.MONGODB_URI, logger);
   await initializeIndexes(db, logger);
 
-  const app = createApp({ db, env, logger, storage });
+  const app = createApp({ db, env, logger, storage, embeddingProvider });
   const server: http.Server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, webOrigin: env.WEB_ORIGIN }, 'DocuTrace API listening');
   });

@@ -1,6 +1,13 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_MAX_UPLOAD_SIZE_MB } from '@docutrace/shared';
+import {
+  DEFAULT_ATLAS_VECTOR_INDEX_NAME,
+  DEFAULT_GEMINI_EMBEDDING_DIMENSIONS,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_GENERATION_MODEL,
+  DEFAULT_MAX_UPLOAD_SIZE_MB,
+  VECTOR_SEARCH_MODES,
+} from '@docutrace/shared';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
@@ -8,7 +15,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '../../../..');
 
-// Load root .env when present (never overrides explicitly supplied process.env values).
 dotenv.config({ path: path.resolve(repoRoot, '.env') });
 
 const durationRegex = /^(\d+)(s|m|h|d)$/;
@@ -53,11 +59,36 @@ const envSchema = z
       .max(100)
       .default(DEFAULT_MAX_UPLOAD_SIZE_MB),
     JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+    GEMINI_API_KEY: z.string().trim().default(''),
+    GEMINI_GENERATION_MODEL: z.string().trim().min(1).default(DEFAULT_GEMINI_GENERATION_MODEL),
+    GEMINI_EMBEDDING_MODEL: z.string().trim().min(1).default(DEFAULT_GEMINI_EMBEDDING_MODEL),
+    GEMINI_EMBEDDING_DIMENSIONS: z.coerce
+      .number()
+      .int()
+      .min(128)
+      .max(3072)
+      .default(DEFAULT_GEMINI_EMBEDDING_DIMENSIONS),
+    VECTOR_SEARCH_MODE: z.enum(VECTOR_SEARCH_MODES).default('auto'),
+    ATLAS_VECTOR_INDEX_NAME: z.string().trim().min(1).default(DEFAULT_ATLAS_VECTOR_INDEX_NAME),
   })
   .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
     message: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct values',
     path: ['JWT_REFRESH_SECRET'],
-  });
+  })
+  .refine(
+    (data) => data.NODE_ENV !== 'production' || data.GEMINI_API_KEY.length > 0,
+    {
+      message: 'GEMINI_API_KEY is required in production',
+      path: ['GEMINI_API_KEY'],
+    },
+  )
+  .refine(
+    (data) => data.NODE_ENV !== 'production' || data.VECTOR_SEARCH_MODE !== 'local-dev',
+    {
+      message: 'VECTOR_SEARCH_MODE=local-dev is prohibited in production',
+      path: ['VECTOR_SEARCH_MODE'],
+    },
+  );
 
 export type Env = z.infer<typeof envSchema>;
 

@@ -1,4 +1,5 @@
 import type { StorageProvider } from '@docutrace/shared';
+import type { EmbeddingProvider } from '@docutrace/shared/intelligence';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
@@ -12,14 +13,16 @@ import { createRequestLogger } from './middleware/requestLogger.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createDocumentRouter } from './routes/document.routes.js';
 import { createHealthRouter } from './routes/health.routes.js';
+import { createSearchRouter } from './routes/search.routes.js';
 
 export function createApp(options: {
   db: Db;
   env: Env;
   logger: Logger;
   storage: StorageProvider;
+  embeddingProvider?: EmbeddingProvider | null;
 }): Express {
-  const { db, env, logger, storage } = options;
+  const { db, env, logger, storage, embeddingProvider = null } = options;
   const app = express();
 
   app.disable('x-powered-by');
@@ -49,6 +52,7 @@ export function createApp(options: {
   app.use('/api/health', createHealthRouter());
   app.use('/api/auth', createAuthRouter(db, env));
   app.use('/api/documents', createDocumentRouter(db, env, storage));
+  app.use('/api/search', createSearchRouter(db, env, embeddingProvider));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

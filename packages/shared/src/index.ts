@@ -32,6 +32,29 @@ export type {
   ListDocumentsQuery,
 } from './schemas/document.schema.js';
 
+export {
+  DEFAULT_GEMINI_GENERATION_MODEL,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_EMBEDDING_DIMENSIONS,
+  DEFAULT_ATLAS_VECTOR_INDEX_NAME,
+  DEFAULT_CHUNK_TARGET_TOKENS,
+  DEFAULT_CHUNK_MAX_TOKENS,
+  DEFAULT_CHUNK_OVERLAP_TOKENS,
+  DEFAULT_SEARCH_TOP_K,
+  MAX_SEARCH_TOP_K,
+  MAX_SEARCH_QUERY_LENGTH,
+  VECTOR_SEARCH_MODES,
+  SEARCH_BACKENDS,
+  listChunksQuerySchema,
+  semanticSearchSchema,
+} from './schemas/search.schema.js';
+export type {
+  VectorSearchMode,
+  SearchBackend,
+  ListChunksQuery,
+  SemanticSearchInput,
+} from './schemas/search.schema.js';
+
 export { isValidStorageKey } from './storage/storage.interface.js';
 export type {
   StorageProvider,
@@ -53,4 +76,9 @@ export type {
   DocumentResponse,
   DocumentListResponse,
   DeleteDocumentResponse,
+  DocumentProcessingResponse,
+  SafeChunk,
+  DocumentChunksResponse,
+  SearchResultItem,
+  SemanticSearchResponse,
 } from './types/index.js';

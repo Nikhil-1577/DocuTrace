@@ -2,6 +2,14 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_CHUNK_MAX_TOKENS,
+  DEFAULT_CHUNK_OVERLAP_TOKENS,
+  DEFAULT_CHUNK_TARGET_TOKENS,
+  DEFAULT_GEMINI_EMBEDDING_DIMENSIONS,
+  DEFAULT_GEMINI_EMBEDDING_MODEL,
+  DEFAULT_GEMINI_GENERATION_MODEL,
+} from '@docutrace/shared';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
@@ -52,12 +60,47 @@ const workerEnvSchema = z
       .min(500)
       .max(3600000)
       .default(60000),
+    GEMINI_API_KEY: z.string().trim().default(''),
+    GEMINI_GENERATION_MODEL: z.string().trim().min(1).default(DEFAULT_GEMINI_GENERATION_MODEL),
+    GEMINI_EMBEDDING_MODEL: z.string().trim().min(1).default(DEFAULT_GEMINI_EMBEDDING_MODEL),
+    GEMINI_EMBEDDING_DIMENSIONS: z.coerce
+      .number()
+      .int()
+      .min(128)
+      .max(3072)
+      .default(DEFAULT_GEMINI_EMBEDDING_DIMENSIONS),
+    CHUNK_TARGET_TOKENS: z.coerce.number().int().min(100).max(4000).default(DEFAULT_CHUNK_TARGET_TOKENS),
+    CHUNK_MAX_TOKENS: z.coerce.number().int().min(100).max(8000).default(DEFAULT_CHUNK_MAX_TOKENS),
+    CHUNK_OVERLAP_TOKENS: z.coerce.number().int().min(0).max(1000).default(DEFAULT_CHUNK_OVERLAP_TOKENS),
+    PDF_MAX_PAGES: z.coerce.number().int().min(1).max(2000).default(500),
+    PDF_MAX_EXTRACTED_CHARS: z.coerce.number().int().min(1000).max(20_000_000).default(2_000_000),
   })
   .refine(
     (data) => data.WORKER_HEARTBEAT_INTERVAL_MS < data.WORKER_LEASE_DURATION_MS,
     {
       message: 'WORKER_HEARTBEAT_INTERVAL_MS must be strictly less than WORKER_LEASE_DURATION_MS',
       path: ['WORKER_HEARTBEAT_INTERVAL_MS'],
+    },
+  )
+  .refine(
+    (data) => data.CHUNK_TARGET_TOKENS <= data.CHUNK_MAX_TOKENS,
+    {
+      message: 'CHUNK_TARGET_TOKENS must be <= CHUNK_MAX_TOKENS',
+      path: ['CHUNK_TARGET_TOKENS'],
+    },
+  )
+  .refine(
+    (data) => data.CHUNK_OVERLAP_TOKENS < data.CHUNK_TARGET_TOKENS,
+    {
+      message: 'CHUNK_OVERLAP_TOKENS must be strictly less than CHUNK_TARGET_TOKENS',
+      path: ['CHUNK_OVERLAP_TOKENS'],
+    },
+  )
+  .refine(
+    (data) => data.NODE_ENV !== 'production' || data.GEMINI_API_KEY.length > 0,
+    {
+      message: 'GEMINI_API_KEY is required in production',
+      path: ['GEMINI_API_KEY'],
     },
   );
 
@@ -73,4 +116,3 @@ export function parseWorkerEnv(raw: NodeJS.ProcessEnv = process.env): WorkerEnv 
   }
   return result.data;
 }
-

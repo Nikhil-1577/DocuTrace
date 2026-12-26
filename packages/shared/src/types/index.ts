@@ -1,4 +1,5 @@
 import type { DocumentStatus, JobStatus, JobType } from '../schemas/document.schema.js';
+import type { SearchBackend } from '../schemas/search.schema.js';
 
 export interface SafeUser {
   id: string;
@@ -46,6 +47,8 @@ export interface SafeDocument {
   sizeBytes: number;
   sha256: string;
   pageCount: number | null;
+  chunkCount: number;
+  indexedAt: string | null;
   status: DocumentStatus;
   activeJobId: string | null;
   leaseEpoch: number;
@@ -90,4 +93,61 @@ export interface DeleteDocumentResponse {
   success: true;
   id: string;
   message: string;
+}
+
+export interface DocumentProcessingResponse {
+  document: {
+    id: string;
+    filename: string;
+    status: DocumentStatus;
+    pageCount: number | null;
+    chunkCount: number;
+    indexed: boolean;
+    indexedAt: string | null;
+    embeddingModel: string | null;
+    embeddingDimensions: number | null;
+    embeddingVersion: string | null;
+    error: DocumentErrorInfo | null;
+    updatedAt: string;
+  };
+  latestJob: SafeJob | null;
+}
+
+export interface SafeChunk {
+  id: string;
+  documentId: string;
+  ownerId: string;
+  chunkIndex: number;
+  pageNumber: number;
+  text: string;
+  tokenCount: number;
+  embeddingModel: string;
+  embeddingDimensions: number;
+  createdAt: string;
+}
+
+export interface DocumentChunksResponse {
+  documentId: string;
+  chunks: SafeChunk[];
+  total: number;
+}
+
+export interface SearchResultItem {
+  chunkId: string;
+  documentId: string;
+  filename: string;
+  chunkIndex: number;
+  pageNumber: number;
+  text: string;
+  score: number;
+  embeddingModel: string;
+  embeddingDimensions: number;
+}
+
+export interface SemanticSearchResponse {
+  query: string;
+  backend: SearchBackend;
+  results: SearchResultItem[];
+  topK: number;
+  warning?: string;
 }

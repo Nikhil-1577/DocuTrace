@@ -34,6 +34,17 @@ describe('Environment validation & database lifecycle', () => {
       }),
     ).toThrow(/distinct values/);
 
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'production',
+        PORT: '4000',
+        MONGODB_URI: 'mongodb://localhost:27017/docutrace',
+        JWT_ACCESS_SECRET: 'prod-access-secret-at-least-32-characters-long',
+        JWT_REFRESH_SECRET: 'prod-refresh-secret-at-least-32-characters-long',
+        WEB_ORIGIN: 'https://docutrace.app',
+      }),
+    ).toThrow(/GEMINI_API_KEY is required in production/);
+
     const valid = parseEnv({
       NODE_ENV: 'production',
       PORT: '4000',
@@ -43,6 +54,7 @@ describe('Environment validation & database lifecycle', () => {
       ACCESS_TOKEN_TTL: '15m',
       REFRESH_TOKEN_TTL_DAYS: '7',
       WEB_ORIGIN: 'https://docutrace.app',
+      GEMINI_API_KEY: 'test-placeholder-gemini-key',
     });
     expect(valid.PORT).toBe(4000);
     expect(parseDurationToSeconds(valid.ACCESS_TOKEN_TTL)).toBe(900);

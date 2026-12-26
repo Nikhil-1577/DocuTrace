@@ -1,4 +1,5 @@
 import type { StorageProvider } from '@docutrace/shared';
+import type { ChunkingConfig, EmbeddingProvider, PdfExtractionOptions } from '@docutrace/shared/intelligence';
 import type { Db } from 'mongodb';
 import type { Logger } from 'pino';
 import { claimNextJob } from './services/job.service.js';
@@ -7,12 +8,15 @@ import { processClaimedJob, type ProcessJobOutcome } from './services/processor.
 export interface WorkerOptions {
   db: Db;
   storage: StorageProvider;
+  embeddingProvider: EmbeddingProvider | null;
   workerId: string;
   pollIntervalMs: number;
   leaseDurationMs: number;
   heartbeatIntervalMs: number;
   baseRetryDelayMs: number;
   maxRetryDelayMs: number;
+  chunkingConfig?: ChunkingConfig;
+  extractionOptions?: PdfExtractionOptions;
   log: Logger;
 }
 
@@ -51,11 +55,14 @@ export class DocuTraceWorker {
     return processClaimedJob(job, {
       db: this.options.db,
       storage: this.options.storage,
+      embeddingProvider: this.options.embeddingProvider,
       workerId: this.options.workerId,
       leaseDurationMs: this.options.leaseDurationMs,
       heartbeatIntervalMs: this.options.heartbeatIntervalMs,
       baseRetryDelayMs: this.options.baseRetryDelayMs,
       maxRetryDelayMs: this.options.maxRetryDelayMs,
+      chunkingConfig: this.options.chunkingConfig,
+      extractionOptions: this.options.extractionOptions,
       log: this.options.log,
     });
   }
@@ -81,7 +88,6 @@ export class DocuTraceWorker {
       try {
         const outcome = await this.runOnce();
         if (outcome) {
-          // Immediately check for another eligible job without waiting for poll interval.
           continue;
         }
       } catch (err) {
@@ -106,4 +112,3 @@ export class DocuTraceWorker {
     });
   }
 }
-

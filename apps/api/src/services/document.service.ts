@@ -3,9 +3,13 @@ import {
   PDF_MIME_TYPE,
   sanitizeDisplayFilename,
   type DeleteDocumentResponse,
+  type DocumentChunksResponse,
   type DocumentErrorInfo,
   type DocumentListResponse,
+  type DocumentProcessingResponse,
+  type ListChunksQuery,
   type ListDocumentsQuery,
+  type SafeChunk,
   type SafeDocument,
   type SafeJob,
   type StorageProvider,
@@ -14,8 +18,10 @@ import {
 import { MongoServerError, ObjectId, type Db, type Filter } from 'mongodb';
 import type { Logger } from 'pino';
 import {
+  getChunksCollection,
   getDocumentsCollection,
   getJobsCollection,
+  type ChunkRecord,
   type DocumentRecord,
   type EmbeddedErrorInfo,
   type JobRecord,
@@ -41,6 +47,8 @@ export function toSafeDocument(doc: DocumentRecord): SafeDocument {
     sizeBytes: doc.sizeBytes,
     sha256: doc.sha256,
     pageCount: doc.pageCount,
+    chunkCount: doc.chunkCount ?? 0,
+    indexedAt: doc.indexedAt ? doc.indexedAt.toISOString() : null,
     status: doc.status,
     activeJobId: doc.activeJobId ? doc.activeJobId.toHexString() : null,
     leaseEpoch: doc.leaseEpoch,
@@ -67,6 +75,21 @@ export function toSafeJob(job: JobRecord): SafeJob {
     lastError: toSafeError(job.lastError),
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
+  };
+}
+
+export function toSafeChunk(chunk: ChunkRecord): SafeChunk {
+  return {
+    id: chunk._id.toHexString(),
+    documentId: chunk.documentId.toHexString(),
+    ownerId: chunk.ownerId.toHexString(),
+    chunkIndex: chunk.chunkIndex,
+    pageNumber: chunk.pageNumber,
+    text: chunk.text,
+    tokenCount: chunk.tokenCount,
+    embeddingModel: chunk.embeddingModel,
+    embeddingDimensions: chunk.embeddingDimensions,
+    createdAt: chunk.createdAt.toISOString(),
   };
 }
 
@@ -110,7 +133,6 @@ export async function uploadDocument(params: {
   const filename = sanitizeDisplayFilename(file.originalname);
   const sha256 = computeSha256(file.buffer);
 
-  // 1. Persist bytes via storage abstraction first using a server-generated key.
   let savedStorageKey: string;
   let savedSizeBytes: number;
   try {
@@ -144,6 +166,8 @@ export async function uploadDocument(params: {
     sizeBytes: savedSizeBytes,
     sha256,
     pageCount: null,
+    chunkCount: 0,
+    indexedAt: null,
     status: 'QUEUED',
     activeJobId: jobId,
     leaseEpoch: 0,
@@ -175,7 +199,6 @@ export async function uploadDocument(params: {
   const documents = getDocumentsCollection(db);
   const jobs = getJobsCollection(db);
 
-  // 2. Insert document record; compensate storage if DB write fails.
   try {
     await documents.insertOne(documentRecord);
   } catch (err) {
@@ -194,7 +217,6 @@ export async function uploadDocument(params: {
     });
   }
 
-  // 3. Insert ingestion job; compensate document + storage if job insert fails.
   try {
     await jobs.insertOne(jobRecord);
   } catch (err) {
@@ -300,6 +322,103 @@ export async function getUserDocumentById(params: {
   return toSafeDocument(record);
 }
 
+export async function getDocumentProcessingInfo(params: {
+  db: Db;
+  ownerId: string;
+  documentId: string;
+}): Promise<DocumentProcessingResponse> {
+  const ownerObjectId = parseObjectIdOrThrow(params.ownerId, 'Invalid authenticated user ID.');
+  const docObjectId = parseObjectIdOrThrow(params.documentId, 'Enter a valid document identifier.');
+
+  const [doc, latestJob] = await Promise.all([
+    getDocumentsCollection(params.db).findOne({
+      _id: docObjectId,
+      ownerId: ownerObjectId,
+    }),
+    getJobsCollection(params.db)
+      .find({ documentId: docObjectId, ownerId: ownerObjectId })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(1)
+      .next(),
+  ]);
+
+  if (!doc) {
+    throw new AppError({
+      statusCode: 404,
+      code: ErrorCode.DOCUMENT_NOT_FOUND,
+      message: 'Document not found.',
+    });
+  }
+
+  const chunkCount = doc.chunkCount ?? 0;
+
+  return {
+    document: {
+      id: doc._id.toHexString(),
+      filename: doc.filename,
+      status: doc.status,
+      pageCount: doc.pageCount,
+      chunkCount,
+      indexed: doc.status === 'READY' && chunkCount > 0 && Boolean(doc.indexedAt),
+      indexedAt: doc.indexedAt ? doc.indexedAt.toISOString() : null,
+      embeddingModel: doc.embeddingModel,
+      embeddingDimensions: doc.embeddingDimensions,
+      embeddingVersion: doc.embeddingVersion,
+      error: toSafeError(doc.error),
+      updatedAt: doc.updatedAt.toISOString(),
+    },
+    latestJob: latestJob ? toSafeJob(latestJob) : null,
+  };
+}
+
+export async function listDocumentChunks(params: {
+  db: Db;
+  ownerId: string;
+  documentId: string;
+  query: ListChunksQuery;
+}): Promise<DocumentChunksResponse> {
+  const ownerObjectId = parseObjectIdOrThrow(params.ownerId, 'Invalid authenticated user ID.');
+  const docObjectId = parseObjectIdOrThrow(params.documentId, 'Enter a valid document identifier.');
+
+  const doc = await getDocumentsCollection(params.db).findOne(
+    { _id: docObjectId, ownerId: ownerObjectId },
+    { projection: { _id: 1 } },
+  );
+
+  if (!doc) {
+    throw new AppError({
+      statusCode: 404,
+      code: ErrorCode.DOCUMENT_NOT_FOUND,
+      message: 'Document not found.',
+    });
+  }
+
+  const filter: Filter<ChunkRecord> = {
+    documentId: docObjectId,
+    ownerId: ownerObjectId,
+  };
+  if (params.query.pageNumber !== undefined) {
+    filter.pageNumber = params.query.pageNumber;
+  }
+
+  const chunksCol = getChunksCollection(params.db);
+  const [records, total] = await Promise.all([
+    chunksCol
+      .find(filter, { projection: { embedding: 0 } })
+      .sort({ chunkIndex: 1 })
+      .skip(params.query.offset)
+      .limit(params.query.limit)
+      .toArray(),
+    chunksCol.countDocuments(filter),
+  ]);
+
+  return {
+    documentId: docObjectId.toHexString(),
+    chunks: records.map(toSafeChunk),
+    total,
+  };
+}
+
 export async function deleteUserDocument(params: {
   db: Db;
   storage: StorageProvider;
@@ -312,8 +431,8 @@ export async function deleteUserDocument(params: {
 
   const documents = getDocumentsCollection(params.db);
   const jobs = getJobsCollection(params.db);
+  const chunks = getChunksCollection(params.db);
 
-  // Atomically delete owned document first so concurrent requests cannot double-delete.
   const deleted = await documents.findOneAndDelete({
     _id: docObjectId,
     ownerId: ownerObjectId,
@@ -327,14 +446,17 @@ export async function deleteUserDocument(params: {
     });
   }
 
-  // Clean up associated jobs scoped strictly by ownerId and documentId.
-  const jobCleanupResult = await jobs.deleteMany({
-    documentId: docObjectId,
-    ownerId: ownerObjectId,
-  });
+  const [jobCleanupResult, chunkCleanupResult] = await Promise.all([
+    jobs.deleteMany({
+      documentId: docObjectId,
+      ownerId: ownerObjectId,
+    }),
+    chunks.deleteMany({
+      documentId: docObjectId,
+      ownerId: ownerObjectId,
+    }),
+  ]);
 
-  // Clean up underlying stored file. If storage removal fails, log clearly for reconciliation
-  // while keeping the DB deletion authoritative so users don't see ghost documents.
   try {
     await params.storage.delete(deleted.storageKey);
   } catch (err) {
@@ -354,8 +476,9 @@ export async function deleteUserDocument(params: {
       ownerId: params.ownerId,
       documentId: params.documentId,
       deletedJobs: jobCleanupResult.deletedCount,
+      deletedChunks: chunkCleanupResult.deletedCount,
     },
-    'Document deleted and associated jobs/storage cleaned up',
+    'Document deleted and associated jobs, chunks, and storage cleaned up',
   );
 
   return {
@@ -364,4 +487,3 @@ export async function deleteUserDocument(params: {
     message: 'Document deleted successfully.',
   };
 }
-

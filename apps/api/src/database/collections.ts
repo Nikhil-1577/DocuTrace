@@ -35,6 +35,8 @@ export interface DocumentRecord {
   sizeBytes: number;
   sha256: string;
   pageCount: number | null;
+  chunkCount?: number;
+  indexedAt?: Date | null;
   status: DocumentStatus;
   activeJobId: ObjectId | null;
   leaseEpoch: number;
@@ -63,11 +65,26 @@ export interface JobRecord {
   updatedAt: Date;
 }
 
+export interface ChunkRecord {
+  _id: ObjectId;
+  documentId: ObjectId;
+  ownerId: ObjectId;
+  chunkIndex: number;
+  pageNumber: number;
+  text: string;
+  tokenCount: number;
+  embedding: number[];
+  embeddingModel: string;
+  embeddingDimensions: number;
+  createdAt: Date;
+}
+
 export const COLLECTION_NAMES = {
   users: 'users',
   sessions: 'sessions',
   documents: 'documents',
   jobs: 'jobs',
+  chunks: 'chunks',
 } as const;
 
 export function getUsersCollection(db: Db): Collection<UserDocument> {
@@ -84,4 +101,8 @@ export function getDocumentsCollection(db: Db): Collection<DocumentRecord> {
 
 export function getJobsCollection(db: Db): Collection<JobRecord> {
   return db.collection<JobRecord>(COLLECTION_NAMES.jobs);
+}
+
+export function getChunksCollection(db: Db): Collection<ChunkRecord> {
+  return db.collection<ChunkRecord>(COLLECTION_NAMES.chunks);
 }

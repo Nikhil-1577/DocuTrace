@@ -1,5 +1,5 @@
 import type { SafeDocument } from '@docutrace/shared';
-import { FileText, RefreshCw, Trash2 } from 'lucide-react';
+import { BookOpen, FileText, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
@@ -10,9 +10,11 @@ import {
   useToast,
 } from '../components/ui';
 import { DeleteDocumentModal } from '../features/documents/DeleteDocumentModal';
+import { DocumentChunksModal } from '../features/documents/DocumentChunksModal';
 import { DocumentStatusBadge } from '../features/documents/DocumentStatusBadge';
 import { DocumentUploadPanel } from '../features/documents/DocumentUploadPanel';
 import { formatFileSize, formatUploadDate } from '../features/documents/formatters';
+import { SemanticSearchPanel } from '../features/documents/SemanticSearchPanel';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { ApiError } from '../services/apiClient';
 import { documentsApi } from '../services/documentsApi';
@@ -31,6 +33,7 @@ export function DocumentsPage() {
 
   const [pendingDelete, setPendingDelete] = useState<SafeDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<SafeDocument | null>(null);
 
   const fetchDocuments = useCallback(async (mode: 'initial' | 'silent' | 'manual' = 'silent') => {
     if (mode === 'initial') setLoading(true);
@@ -59,9 +62,9 @@ export function DocumentsPage() {
     void fetchDocuments('initial');
   }, [fetchDocuments]);
 
-  // Automatically poll while any document is actively queued/processing so users
-  // observe live worker state transitions without manually refreshing.
   const hasActiveJobs = documents.some((doc) => ACTIVE_STATUSES.has(doc.status));
+  const hasIndexedDocs = documents.some((doc) => doc.status === 'READY' && doc.chunkCount > 0);
+
   useEffect(() => {
     if (!hasActiveJobs) return;
     const timer = window.setInterval(() => {
@@ -74,7 +77,7 @@ export function DocumentsPage() {
     notify({
       variant: 'success',
       title: 'Document uploaded',
-      description: `${filename} is queued for background verification.`,
+      description: `${filename} is queued for extraction and indexing.`,
     });
     void fetchDocuments('silent');
   }
@@ -92,7 +95,7 @@ export function DocumentsPage() {
       notify({
         variant: 'info',
         title: 'Document deleted',
-        description: `${target.filename} and its stored file were removed.`,
+        description: `${target.filename}, its chunks, and stored file were removed.`,
       });
     } catch (err) {
       notify({
@@ -111,9 +114,9 @@ export function DocumentsPage() {
   return (
     <div className="flex flex-col gap-7">
       <PageHeader
-        eyebrow="Phase 2 · Upload & Background Processing"
+        eyebrow="Phase 3 · PDF Intelligence Pipeline"
         title="Documents"
-        description="Upload PDFs to your private workspace. Each file is verified in the background by the DocuTrace worker."
+        description="Upload PDFs for page-by-page extraction, token-aware chunking, Gemini embeddings, and semantic search."
         actions={
           <Button
             variant="secondary"
@@ -128,6 +131,8 @@ export function DocumentsPage() {
       />
 
       <DocumentUploadPanel onUploaded={handleUploaded} />
+
+      <SemanticSearchPanel hasIndexedDocs={hasIndexedDocs} />
 
       <section aria-labelledby="documents-list-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
@@ -163,7 +168,7 @@ export function DocumentsPage() {
           <EmptyState
             icon={<FileText className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
             title="No documents uploaded yet"
-            description="Upload your first PDF above. Files are validated by MIME type and PDF signature, stored privately, and queued for background verification."
+            description="Upload your first PDF above. Files are validated, extracted page by page, chunked, embedded, and indexed for semantic search."
           />
         ) : (
           <div className="dt-card overflow-hidden">
@@ -179,13 +184,16 @@ export function DocumentsPage() {
                       Status
                     </th>
                     <th className="py-3 px-4 text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--dt-text-muted)]">
+                      Pages / Chunks
+                    </th>
+                    <th className="py-3 px-4 text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--dt-text-muted)]">
                       Size
                     </th>
                     <th className="py-3 px-4 text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--dt-text-muted)]">
                       Uploaded
                     </th>
                     <th className="py-3 px-5 text-[12px] font-medium uppercase tracking-[0.04em] text-[var(--dt-text-muted)] text-right">
-                      Action
+                      Actions
                     </th>
                   </tr>
                 </thead>
@@ -195,7 +203,7 @@ export function DocumentsPage() {
                       key={doc.id}
                       className="hover:bg-[var(--dt-surface-subtle)]/55 transition-colors"
                     >
-                      <td className="py-3.5 px-5 max-w-[340px]">
+                      <td className="py-3.5 px-5 max-w-[300px]">
                         <div className="flex items-center gap-3 min-w-0">
                           <FileText
                             className="h-4 w-4 text-[var(--dt-accent)] shrink-0"
@@ -210,7 +218,10 @@ export function DocumentsPage() {
                               {doc.filename}
                             </p>
                             {doc.error && (
-                              <p className="text-[12px] text-[var(--dt-error)] truncate mt-0.5">
+                              <p
+                                className="text-[12px] text-[var(--dt-error)] truncate mt-0.5"
+                                title={doc.error.message}
+                              >
                                 {doc.error.message}
                               </p>
                             )}
@@ -218,7 +229,19 @@ export function DocumentsPage() {
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <DocumentStatusBadge status={doc.status} />
+                        <div className="flex flex-col gap-1 items-start">
+                          <DocumentStatusBadge status={doc.status} />
+                          {doc.indexedAt && (
+                            <span className="text-[11px] text-[var(--dt-success)]">
+                              Indexed
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 dt-mono text-[12.5px] text-[var(--dt-text-secondary)] whitespace-nowrap">
+                        {doc.pageCount !== null ? `${doc.pageCount}p` : '—'}
+                        {' / '}
+                        {doc.chunkCount > 0 ? `${doc.chunkCount}c` : '—'}
                       </td>
                       <td className="py-3.5 px-4 dt-mono text-[13px] text-[var(--dt-text-secondary)] whitespace-nowrap">
                         {formatFileSize(doc.sizeBytes)}
@@ -226,11 +249,23 @@ export function DocumentsPage() {
                       <td className="py-3.5 px-4 text-[13px] text-[var(--dt-text-secondary)] whitespace-nowrap">
                         {formatUploadDate(doc.createdAt)}
                       </td>
-                      <td className="py-3.5 px-5 text-right">
+                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                        {doc.chunkCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc(doc)}
+                            aria-label={`View extracted chunks for ${doc.filename}`}
+                            title="View extracted chunks"
+                            className="inline-flex items-center justify-center h-9 w-9 mr-1 rounded-[var(--dt-radius-sm)] text-[var(--dt-text-muted)] hover:text-[var(--dt-accent)] hover:bg-[var(--dt-accent-soft)] transition-colors cursor-pointer"
+                          >
+                            <BookOpen className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setPendingDelete(doc)}
                           aria-label={`Delete ${doc.filename}`}
+                          title="Delete document"
                           className="inline-flex items-center justify-center h-9 w-9 rounded-[var(--dt-radius-sm)] text-[var(--dt-text-muted)] hover:text-[var(--dt-error)] hover:bg-[var(--dt-error-bg)] transition-colors cursor-pointer"
                         >
                           <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -262,20 +297,44 @@ export function DocumentsPage() {
                           {' · '}
                           <span>{formatUploadDate(doc.createdAt)}</span>
                         </p>
+                        {(doc.pageCount !== null || doc.chunkCount > 0) && (
+                          <p className="mt-0.5 dt-mono text-[11.5px] text-[var(--dt-text-secondary)]">
+                            {doc.pageCount !== null ? `${doc.pageCount} page(s)` : 'Pages pending'}
+                            {' · '}
+                            {doc.chunkCount} chunk(s)
+                          </p>
+                        )}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setPendingDelete(doc)}
-                      aria-label={`Delete ${doc.filename}`}
-                      className="flex h-11 w-11 -m-1.5 shrink-0 items-center justify-center rounded-[var(--dt-radius-sm)] text-[var(--dt-text-muted)] hover:text-[var(--dt-error)] hover:bg-[var(--dt-error-bg)] transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
+                    <div className="flex items-center shrink-0">
+                      {doc.chunkCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDoc(doc)}
+                          aria-label={`View extracted chunks for ${doc.filename}`}
+                          className="flex h-11 w-11 -m-1 items-center justify-center rounded-[var(--dt-radius-sm)] text-[var(--dt-text-muted)] hover:text-[var(--dt-accent)] hover:bg-[var(--dt-accent-soft)] transition-colors cursor-pointer"
+                        >
+                          <BookOpen className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPendingDelete(doc)}
+                        aria-label={`Delete ${doc.filename}`}
+                        className="flex h-11 w-11 -m-1 items-center justify-center rounded-[var(--dt-radius-sm)] text-[var(--dt-text-muted)] hover:text-[var(--dt-error)] hover:bg-[var(--dt-error-bg)] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <DocumentStatusBadge status={doc.status} />
+                    {doc.indexedAt && (
+                      <span className="text-[11.5px] font-medium text-[var(--dt-success)]">
+                        Indexed
+                      </span>
+                    )}
                     {doc.error && (
                       <span className="text-[12px] text-[var(--dt-error)]">
                         {doc.error.message}
@@ -289,6 +348,8 @@ export function DocumentsPage() {
         )}
       </section>
 
+      <DocumentChunksModal document={previewDoc} onClose={() => setPreviewDoc(null)} />
+
       <DeleteDocumentModal
         document={pendingDelete}
         isDeleting={deleting}
@@ -298,4 +359,3 @@ export function DocumentsPage() {
     </div>
   );
 }
-

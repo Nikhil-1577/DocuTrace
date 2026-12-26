@@ -1,8 +1,12 @@
 import type {
   ApiErrorResponse,
   DeleteDocumentResponse,
+  DocumentChunksResponse,
   DocumentListResponse,
+  DocumentProcessingResponse,
   DocumentResponse,
+  SemanticSearchInput,
+  SemanticSearchResponse,
   UploadDocumentResponse,
 } from '@docutrace/shared';
 import { ApiError, apiRequest, getAccessToken } from './apiClient';
@@ -98,6 +102,31 @@ export const documentsApi = {
     });
   },
 
+  getProcessing(id: string): Promise<DocumentProcessingResponse> {
+    return apiRequest<DocumentProcessingResponse>(
+      `/api/documents/${encodeURIComponent(id)}/processing`,
+      { method: 'GET' },
+    );
+  },
+
+  getChunks(id: string, params?: { limit?: number; offset?: number }): Promise<DocumentChunksResponse> {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.offset) qs.set('offset', String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<DocumentChunksResponse>(
+      `/api/documents/${encodeURIComponent(id)}/chunks${suffix}`,
+      { method: 'GET' },
+    );
+  },
+
+  search(input: SemanticSearchInput): Promise<SemanticSearchResponse> {
+    return apiRequest<SemanticSearchResponse>('/api/search', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
   delete(id: string): Promise<DeleteDocumentResponse> {
     return apiRequest<DeleteDocumentResponse>(`/api/documents/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -112,7 +141,6 @@ export const documentsApi = {
       return await uploadWithXhr(file, getAccessToken(), onProgress);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401 && authApi.hasCsrfCookie()) {
-        // Attempt a single refresh and retry the upload once with the new token.
         const refreshed = await authApi.refresh();
         return uploadWithXhr(file, refreshed.accessToken, onProgress);
       }
@@ -120,4 +148,3 @@ export const documentsApi = {
     }
   },
 };
-

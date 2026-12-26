@@ -1,6 +1,7 @@
 import type { Db } from 'mongodb';
 import type { Logger } from 'pino';
 import {
+  getChunksCollection,
   getDocumentsCollection,
   getJobsCollection,
   getSessionsCollection,
@@ -12,6 +13,7 @@ export async function initializeIndexes(db: Db, log: Logger): Promise<void> {
   const sessions = getSessionsCollection(db);
   const documents = getDocumentsCollection(db);
   const jobs = getJobsCollection(db);
+  const chunks = getChunksCollection(db);
 
   await Promise.all([
     // Phase 1: users & sessions
@@ -69,6 +71,16 @@ export async function initializeIndexes(db: Db, log: Logger): Promise<void> {
     jobs.createIndex(
       { ownerId: 1 },
       { name: 'jobs_owner_idx' },
+    ),
+
+    // Phase 3: chunks
+    chunks.createIndex(
+      { documentId: 1, chunkIndex: 1 },
+      { unique: true, name: 'chunks_document_index_unique' },
+    ),
+    chunks.createIndex(
+      { ownerId: 1, documentId: 1, pageNumber: 1 },
+      { name: 'chunks_owner_doc_page_idx' },
     ),
   ]);
 

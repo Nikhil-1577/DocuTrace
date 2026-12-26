@@ -1,10 +1,15 @@
 import type { Db } from 'mongodb';
 import type { Logger } from 'pino';
-import { getDocumentsCollection, getJobsCollection } from './collections.js';
+import {
+  getChunksCollection,
+  getDocumentsCollection,
+  getJobsCollection,
+} from './collections.js';
 
 export async function ensureWorkerIndexes(db: Db, log: Logger): Promise<void> {
   const documents = getDocumentsCollection(db);
   const jobs = getJobsCollection(db);
+  const chunks = getChunksCollection(db);
 
   await Promise.all([
     documents.createIndex(
@@ -38,8 +43,16 @@ export async function ensureWorkerIndexes(db: Db, log: Logger): Promise<void> {
       { ownerId: 1 },
       { name: 'jobs_owner_idx' },
     ),
+    // Phase 3: chunks indexes
+    chunks.createIndex(
+      { documentId: 1, chunkIndex: 1 },
+      { unique: true, name: 'chunks_document_index_unique' },
+    ),
+    chunks.createIndex(
+      { ownerId: 1, documentId: 1, pageNumber: 1 },
+      { name: 'chunks_owner_doc_page_idx' },
+    ),
   ]);
 
   log.info('Worker verified MongoDB indexes');
 }
-
