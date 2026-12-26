@@ -1,0 +1,29 @@
+{
+  "name": "docutrace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DocuTrace — Intelligent document workspace with page-level citation grounding",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "build:shared": "npm run build --workspace=@docutrace/shared",
+    "build:api": "npm run build --workspace=@docutrace/api",
+    "build:worker": "npm run build --workspace=@docutrace/worker",
+    "build:web": "npm run build --workspace=@docutrace/web",
+    "build": "npm run build:shared && npm run build:api && npm run build:worker && npm run build:web",
+    "dev:api": "npm run dev --workspace=@docutrace/api",
+    "dev:worker": "npm run dev --workspace=@docutrace/worker",
+    "dev:web": "npm run dev --workspace=@docutrace/web",
+    "typecheck": "npm run build:shared && npm run typecheck --workspace=@docutrace/shared && npm run typecheck --workspace=@docutrace/api && npm run typecheck --workspace=@docutrace/worker && npm run typecheck --workspace=@docutrace/web",
+    "test": "npm run build:shared && npm run test --workspace=@docutrace/api && npm run test --workspace=@docutrace/worker",
+    "test:api": "npm run build:shared && npm run test --workspace=@docutrace/api",
+    "test:worker": "npm run build:shared && npm run test --workspace=@docutrace/worker"
+  }
+}
+
