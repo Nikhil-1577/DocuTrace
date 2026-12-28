@@ -84,9 +84,18 @@ export async function runSemanticSearch(params: {
   embeddingProvider: EmbeddingProvider | null;
   ownerId: string;
   input: SemanticSearchInput;
+  signal?: AbortSignal;
   log?: Logger;
 }): Promise<SemanticSearchResponse> {
-  const { db, env, embeddingProvider, ownerId, input, log } = params;
+  const { db, env, embeddingProvider, ownerId, input, signal, log } = params;
+
+  if (signal?.aborted) {
+    throw new AppError({
+      statusCode: 499,
+      code: ErrorCode.INTERNAL_ERROR,
+      message: 'Search request was canceled by the client.',
+    });
+  }
 
   if (!embeddingProvider) {
     throw new AppError({
@@ -129,6 +138,14 @@ export async function runSemanticSearch(params: {
     }
   }
 
+  if (signal?.aborted) {
+    throw new AppError({
+      statusCode: 499,
+      code: ErrorCode.INTERNAL_ERROR,
+      message: 'Search request was canceled by the client.',
+    });
+  }
+
   let queryVector: number[];
   try {
     const rawVector = await embeddingProvider.embedQuery(input.query);
@@ -149,6 +166,14 @@ export async function runSemanticSearch(params: {
       });
     }
     throw err;
+  }
+
+  if (signal?.aborted) {
+    throw new AppError({
+      statusCode: 499,
+      code: ErrorCode.INTERNAL_ERROR,
+      message: 'Search request was canceled by the client.',
+    });
   }
 
   // Never allow local fallback in production.

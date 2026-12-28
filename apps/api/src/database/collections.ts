@@ -1,4 +1,4 @@
-import type { DocumentStatus, JobStatus, JobType } from '@docutrace/shared';
+import type { Citation, DocumentStatus, JobStatus, JobType, SearchBackend } from '@docutrace/shared';
 import type { Collection, Db, ObjectId } from 'mongodb';
 
 export interface UserDocument {
@@ -79,12 +79,24 @@ export interface ChunkRecord {
   createdAt: Date;
 }
 
+export interface RagAnswerRecord {
+  _id: ObjectId;
+  ownerId: ObjectId;
+  question: string;
+  citations: Citation[];
+  retrievedCount: number;
+  backend: SearchBackend;
+  createdAt: Date;
+  expiresAt: Date;
+}
+
 export const COLLECTION_NAMES = {
   users: 'users',
   sessions: 'sessions',
   documents: 'documents',
   jobs: 'jobs',
   chunks: 'chunks',
+  ragAnswers: 'rag_answers',
 } as const;
 
 export function getUsersCollection(db: Db): Collection<UserDocument> {
@@ -105,4 +117,8 @@ export function getJobsCollection(db: Db): Collection<JobRecord> {
 
 export function getChunksCollection(db: Db): Collection<ChunkRecord> {
   return db.collection<ChunkRecord>(COLLECTION_NAMES.chunks);
+}
+
+export function getRagAnswersCollection(db: Db): Collection<RagAnswerRecord> {
+  return db.collection<RagAnswerRecord>(COLLECTION_NAMES.ragAnswers);
 }

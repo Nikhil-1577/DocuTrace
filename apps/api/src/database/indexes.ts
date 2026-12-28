@@ -4,6 +4,7 @@ import {
   getChunksCollection,
   getDocumentsCollection,
   getJobsCollection,
+  getRagAnswersCollection,
   getSessionsCollection,
   getUsersCollection,
 } from './collections.js';
@@ -14,6 +15,7 @@ export async function initializeIndexes(db: Db, log: Logger): Promise<void> {
   const documents = getDocumentsCollection(db);
   const jobs = getJobsCollection(db);
   const chunks = getChunksCollection(db);
+  const ragAnswers = getRagAnswersCollection(db);
 
   await Promise.all([
     // Phase 1: users & sessions
@@ -81,6 +83,16 @@ export async function initializeIndexes(db: Db, log: Logger): Promise<void> {
     chunks.createIndex(
       { ownerId: 1, documentId: 1, pageNumber: 1 },
       { name: 'chunks_owner_doc_page_idx' },
+    ),
+
+    // Phase 4: ephemeral RAG answer sources (TTL-backed for clickable citation lookup)
+    ragAnswers.createIndex(
+      { ownerId: 1, createdAt: -1 },
+      { name: 'rag_answers_owner_created_idx' },
+    ),
+    ragAnswers.createIndex(
+      { expiresAt: 1 },
+      { expireAfterSeconds: 0, name: 'rag_answers_expires_ttl_idx' },
     ),
   ]);
 

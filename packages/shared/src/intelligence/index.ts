@@ -26,5 +26,37 @@ export type {
   GeminiEmbedClientLike,
 } from './embeddings.js';
 
-export { probeGenerationModel } from './generation.js';
-export type { GenerationConnectivityResult } from './generation.js';
+export {
+  GeminiGenerationProvider,
+  GenerationProviderError,
+  classifyGenerationError,
+  probeGenerationModel,
+} from './generation.js';
+export type {
+  GenerationProvider,
+  GenerationErrorCode,
+  GenerateTextParams,
+  GeminiGenerationOptions,
+  GeminiGenerationClientLike,
+  GeminiGenerationStreamEvent,
+  GenerationConnectivityResult,
+} from './generation.js';
+
+export {
+  RAG_SYSTEM_INSTRUCTION,
+  buildRagContext,
+  buildRagUserPrompt,
+  escapeXmlAttribute,
+  sanitizeUntrustedPassage,
+} from './context.js';
+export type {
+  ContextSource,
+  BuiltRagContext,
+  BuildRagContextOptions,
+} from './context.js';
+
+export {
+  validateCitations,
+  detectInsufficientEvidence,
+} from './citations.js';
+export type { ValidatedCitationsResult } from './citations.js';

@@ -55,6 +55,15 @@ export type {
   SemanticSearchInput,
 } from './schemas/search.schema.js';
 
+export {
+  MIN_RAG_QUESTION_LENGTH,
+  MAX_RAG_QUESTION_LENGTH,
+  DEFAULT_RAG_CONTEXT_MAX_TOKENS,
+  DEFAULT_RAG_MIN_SCORE,
+  ragQuerySchema,
+} from './schemas/rag.schema.js';
+export type { RagQueryInput } from './schemas/rag.schema.js';
+
 export { isValidStorageKey } from './storage/storage.interface.js';
 export type {
   StorageProvider,
@@ -81,4 +90,8 @@ export type {
   DocumentChunksResponse,
   SearchResultItem,
   SemanticSearchResponse,
+  Citation,
+  RagAnswerResponse,
+  RagAnswerSourcesResponse,
+  RagSseEvent,
 } from './types/index.js';

@@ -1,3 +1,4 @@
+import type { ErrorCode } from '../errors/index.js';
 import type { DocumentStatus, JobStatus, JobType } from '../schemas/document.schema.js';
 import type { SearchBackend } from '../schemas/search.schema.js';
 
@@ -151,3 +152,72 @@ export interface SemanticSearchResponse {
   topK: number;
   warning?: string;
 }
+
+export interface Citation {
+  index: number;
+  documentId: string;
+  filename: string;
+  pageNumber: number;
+  chunkId: string;
+  chunkIndex: number;
+  excerpt: string;
+  score: number;
+}
+
+export interface RagAnswerResponse {
+  answerId: string;
+  question: string;
+  answer: string;
+  insufficientEvidence: boolean;
+  citations: Citation[];
+  retrievedCount: number;
+  backend: SearchBackend;
+  warning?: string;
+  createdAt: string;
+}
+
+export interface RagAnswerSourcesResponse {
+  answerId: string;
+  question: string;
+  citations: Citation[];
+  retrievedCount: number;
+  backend: SearchBackend;
+  createdAt: string;
+}
+
+export type RagSseEvent =
+  | {
+      event: 'start';
+      data: {
+        answerId: string;
+        question: string;
+        backend: SearchBackend;
+        retrievedCount: number;
+        warning?: string;
+      };
+    }
+  | {
+      event: 'delta';
+      data: {
+        text: string;
+      };
+    }
+  | {
+      event: 'citations';
+      data: {
+        citations: Citation[];
+        insufficientEvidence: boolean;
+      };
+    }
+  | {
+      event: 'done';
+      data: RagAnswerResponse;
+    }
+  | {
+      event: 'error';
+      data: {
+        code: ErrorCode;
+        message: string;
+        requestId?: string;
+      };
+    };
