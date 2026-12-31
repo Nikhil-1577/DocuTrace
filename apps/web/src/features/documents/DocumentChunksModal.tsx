@@ -1,20 +1,34 @@
 import type { SafeChunk, SafeDocument } from '@docutrace/shared';
+import clsx from 'clsx';
 import { FileText, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Alert, LoadingState } from '../../components/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, LoadingState } from '../../components/ui';
 import { ApiError } from '../../services/apiClient';
 import { documentsApi } from '../../services/documentsApi';
 
 interface DocumentChunksModalProps {
   document: SafeDocument | null;
+  highlightChunkId?: string | null;
+  initialPageNumber?: number | null;
   onClose: () => void;
 }
 
-export function DocumentChunksModal({ document: targetDoc, onClose }: DocumentChunksModalProps) {
+export function DocumentChunksModal({
+  document: targetDoc,
+  highlightChunkId = null,
+  initialPageNumber = null,
+  onClose,
+}: DocumentChunksModalProps) {
   const [chunks, setChunks] = useState<SafeChunk[]>([]);
   const [total, setTotal] = useState(0);
+  const [pageFilter, setPageFilter] = useState<number | null>(initialPageNumber);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const highlightedRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setPageFilter(initialPageNumber ?? null);
+  }, [targetDoc, initialPageNumber]);
 
   useEffect(() => {
     if (!targetDoc) return;
@@ -25,7 +39,10 @@ export function DocumentChunksModal({ document: targetDoc, onClose }: DocumentCh
     setChunks([]);
 
     documentsApi
-      .getChunks(targetDoc.id, { limit: 100 })
+      .getChunks(targetDoc.id, {
+        ...(pageFilter ? { pageNumber: pageFilter } : {}),
+        limit: 100,
+      })
       .then((res) => {
         if (!active) return;
         setChunks(res.chunks);
@@ -56,7 +73,13 @@ export function DocumentChunksModal({ document: targetDoc, onClose }: DocumentCh
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [targetDoc, onClose]);
+  }, [targetDoc, pageFilter, onClose]);
+
+  useEffect(() => {
+    if (!loading && highlightChunkId && highlightedRef.current) {
+      highlightedRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [loading, highlightChunkId, chunks]);
 
   if (!targetDoc) return null;
 
@@ -89,20 +112,31 @@ export function DocumentChunksModal({ document: targetDoc, onClose }: DocumentCh
               <p className="mt-0.5 text-[12.5px] text-[var(--dt-text-secondary)]">
                 {targetDoc.pageCount !== null ? `${targetDoc.pageCount} page(s)` : 'Pages pending'}
                 {' · '}
-                {total} chunk(s)
+                {pageFilter ? `Page ${pageFilter} (${total} chunk(s))` : `${total} chunk(s)`}
                 {targetDoc.embeddingModel ? ` · ${targetDoc.embeddingModel} (${targetDoc.embeddingDimensions}d)` : ''}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close extracted content preview"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--dt-radius-xs)] text-[var(--dt-text-muted)] hover:bg-[var(--dt-surface-hover)] hover:text-[var(--dt-text-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {pageFilter !== null && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setPageFilter(null)}
+              >
+                All pages
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close extracted content preview"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--dt-radius-xs)] text-[var(--dt-text-muted)] hover:bg-[var(--dt-surface-hover)] hover:text-[var(--dt-text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-3">
@@ -117,24 +151,40 @@ export function DocumentChunksModal({ document: targetDoc, onClose }: DocumentCh
               </p>
             </div>
           ) : (
-            chunks.map((chunk) => (
-              <article
-                key={chunk.id}
-                className="p-4 rounded-[var(--dt-radius-md)] border border-[var(--dt-border)] bg-[var(--dt-bg)]"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <span className="dt-mono text-[11.5px] font-medium px-2 py-0.5 rounded-[var(--dt-radius-xs)] bg-[var(--dt-accent-soft)] text-[var(--dt-accent-text)] border border-[var(--dt-accent-border)]">
-                    Page {chunk.pageNumber}
-                  </span>
-                  <span className="dt-mono text-[11.5px] text-[var(--dt-text-muted)]">
-                    Chunk #{chunk.chunkIndex + 1} · ~{chunk.tokenCount} tokens
-                  </span>
-                </div>
-                <p className="text-[13.5px] leading-relaxed text-[var(--dt-text-primary)] whitespace-pre-wrap break-words">
-                  {chunk.text}
-                </p>
-              </article>
-            ))
+            chunks.map((chunk) => {
+              const isHighlighted = highlightChunkId === chunk.id;
+              return (
+                <article
+                  key={chunk.id}
+                  ref={isHighlighted ? highlightedRef : undefined}
+                  className={clsx(
+                    'p-4 rounded-[var(--dt-radius-md)] border transition-colors',
+                    isHighlighted
+                      ? 'border-[var(--dt-accent)] bg-[var(--dt-accent-soft)]/35 ring-1 ring-[var(--dt-accent)]'
+                      : 'border-[var(--dt-border)] bg-[var(--dt-bg)]',
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="dt-mono text-[11.5px] font-medium px-2 py-0.5 rounded-[var(--dt-radius-xs)] bg-[var(--dt-accent-soft)] text-[var(--dt-accent-text)] border border-[var(--dt-accent-border)]">
+                        Page {chunk.pageNumber}
+                      </span>
+                      {isHighlighted && (
+                        <span className="text-[11.5px] font-medium text-[var(--dt-accent-text)]">
+                          Cited source
+                        </span>
+                      )}
+                    </div>
+                    <span className="dt-mono text-[11.5px] text-[var(--dt-text-muted)]">
+                      Chunk #{chunk.chunkIndex + 1} · ~{chunk.tokenCount} tokens
+                    </span>
+                  </div>
+                  <p className="text-[13.5px] leading-relaxed text-[var(--dt-text-primary)] whitespace-pre-wrap break-words">
+                    {chunk.text}
+                  </p>
+                </article>
+              );
+            })
           )}
         </div>
       </div>

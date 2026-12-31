@@ -39,6 +39,7 @@ export type {
   GeminiGenerationOptions,
   GeminiGenerationClientLike,
   GeminiGenerationStreamEvent,
+  GeminiThinkingLevel,
   GenerationConnectivityResult,
 } from './generation.js';
 

@@ -54,6 +54,8 @@ export interface GeminiGenerationStreamEvent {
   };
 }
 
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
 export interface GeminiGenerationClientLike {
   interactions: {
     create(
@@ -62,6 +64,9 @@ export interface GeminiGenerationClientLike {
         input: string;
         system_instruction?: string;
         stream?: boolean;
+        generation_config?: {
+          thinking_level?: GeminiThinkingLevel;
+        };
       },
       options?: { signal?: AbortSignal },
     ): Promise<
@@ -74,6 +79,7 @@ export interface GeminiGenerationClientLike {
 export interface GeminiGenerationOptions {
   apiKey: string;
   model: string;
+  thinkingLevel?: GeminiThinkingLevel;
   timeoutMs?: number;
   client?: GeminiGenerationClientLike;
 }
@@ -161,6 +167,7 @@ export function classifyGenerationError(err: unknown): GenerationProviderError {
 export class GeminiGenerationProvider implements GenerationProvider {
   public readonly model: string;
   private readonly client: GeminiGenerationClientLike;
+  private readonly thinkingLevel: GeminiThinkingLevel;
   private readonly timeoutMs: number;
 
   constructor(options: GeminiGenerationOptions) {
@@ -171,6 +178,7 @@ export class GeminiGenerationProvider implements GenerationProvider {
       );
     }
     this.model = options.model;
+    this.thinkingLevel = options.thinkingLevel ?? 'minimal';
     this.timeoutMs = options.timeoutMs ?? 90_000;
     this.client =
       options.client ??
@@ -192,6 +200,9 @@ export class GeminiGenerationProvider implements GenerationProvider {
           input: params.prompt,
           system_instruction: params.systemInstruction,
           stream: false,
+          generation_config: {
+            thinking_level: this.thinkingLevel,
+          },
         },
         { signal: controller.signal },
       )) as { output_text?: string; outputs?: Array<{ text?: string }> };
@@ -241,6 +252,9 @@ export class GeminiGenerationProvider implements GenerationProvider {
           input: params.prompt,
           system_instruction: params.systemInstruction,
           stream: true,
+          generation_config: {
+            thinking_level: this.thinkingLevel,
+          },
         },
         { signal: controller.signal },
       )) as AsyncIterable<GeminiGenerationStreamEvent>;

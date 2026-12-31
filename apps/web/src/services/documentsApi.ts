@@ -109,8 +109,12 @@ export const documentsApi = {
     );
   },
 
-  getChunks(id: string, params?: { limit?: number; offset?: number }): Promise<DocumentChunksResponse> {
+  getChunks(
+    id: string,
+    params?: { pageNumber?: number; limit?: number; offset?: number },
+  ): Promise<DocumentChunksResponse> {
     const qs = new URLSearchParams();
+    if (params?.pageNumber) qs.set('pageNumber', String(params.pageNumber));
     if (params?.limit) qs.set('limit', String(params.limit));
     if (params?.offset) qs.set('offset', String(params.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';

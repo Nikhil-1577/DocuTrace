@@ -42,6 +42,16 @@ export function registerRefreshHandler(handler: () => Promise<string | null>): v
   refreshHandler = handler;
 }
 
+export async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshHandler) return null;
+  if (!inFlightRefresh) {
+    inFlightRefresh = refreshHandler().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
 export function getCookieValue(name: string): string | null {
   if (typeof document === 'undefined') return null;
   const cookies = document.cookie.split(';');

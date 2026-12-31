@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { objectIdSchema } from './document.schema.js';
 
-export const DEFAULT_GEMINI_GENERATION_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_GEMINI_GENERATION_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_GEMINI_EMBEDDING_MODEL = 'gemini-embedding-2';
 export const DEFAULT_GEMINI_EMBEDDING_DIMENSIONS = 768;
 export const DEFAULT_ATLAS_VECTOR_INDEX_NAME = 'chunks_embedding_idx';

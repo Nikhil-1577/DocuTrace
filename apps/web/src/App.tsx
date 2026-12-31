@@ -4,6 +4,7 @@ import { AuthProvider } from './features/auth/AuthContext';
 import { GuestRoute } from './features/auth/GuestRoute';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
 import { AppLayout } from './layouts/AppLayout';
+import { ChatPage } from './pages/ChatPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -30,6 +31,7 @@ export function App() {
               <Route element={<AppLayout />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/documents" element={<DocumentsPage />} />
+                <Route path="/chat" element={<ChatPage />} />
               </Route>
             </Route>
 

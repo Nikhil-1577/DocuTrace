@@ -187,11 +187,11 @@ describe('Citation validation', () => {
 });
 
 describe('GeminiGenerationProvider (mocked)', () => {
-  it('generates text using output_text and passes system_instruction', async () => {
+  it('generates text using output_text and passes system_instruction with minimal thinking', async () => {
     const create = vi.fn().mockResolvedValue({ output_text: 'Grounded answer [1].' });
     const provider = new GeminiGenerationProvider({
       apiKey: 'mock-key',
-      model: 'gemini-4-hydrogen',
+      model: 'gemini-3.5-flash-lite',
       client: { interactions: { create } },
     });
 
@@ -203,10 +203,13 @@ describe('GeminiGenerationProvider (mocked)', () => {
     expect(text).toBe('Grounded answer [1].');
     expect(create).toHaveBeenCalledWith(
       {
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.5-flash-lite',
         input: 'user',
         system_instruction: 'sys',
         stream: false,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
